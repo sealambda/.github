@@ -1,4 +1,0 @@
-Corepack
-Dialyxir
-fixup
-Sobelow

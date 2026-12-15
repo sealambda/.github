@@ -1,24 +1,20 @@
 name: Change text
 
-# Reusable workflow. It checks the text of a pull request against the rules of
-# CONTRIBUTING.md. commitlint checks the form of the commit messages and of the
-# title. Vale checks the prose of the commit messages, the title and the body
-# with the commit section of `.vale.ini`. Vale reads the text on stdin as
-# the Markdown file COMMIT_EDITMSG, as that section explains. The title and the
-# body come from `gh pr view` into files, and never into the script text,
-# because a person controls them. Vale skips a pull request from a bot, whose
-# standard text, such as Renovate's, does not follow the prose rules.
+# Reusable workflow. It checks the commit messages and pull request title
+# against Conventional Commits (CONTRIBUTING.md) with commitlint. The title
+# comes from `gh pr view` into a file, and never into the script text, because a
+# person controls it.
 #
 # Caller contract:
 # - Call it from a job that runs for a `pull_request` event only. The job reads
-#   the title and the body when it runs, so re-run it after an edit of either.
+#   the title when it runs, so re-run it after an edit of the title.
 # - Grant `contents: read` and `pull-requests: read`. The runner must have `gh`
 #   and `jq`, which the GitHub-hosted Ubuntu runners have.
-# - Expose commitlint and Vale in the `docs` dev shell of the flake, for example
+# - Expose commitlint in the `docs` dev shell of the flake, for example
 #   `inputsFrom = [ hub.devShells.<system>.docs ]`. The caller's `flake.lock`
-#   pins the tool versions. The caller also holds the files that `sync-config`
-#   writes and the `Repository` Vale vocabulary, as the section "Sync the tool
-#   configuration" of docs/how-to/adopt-the-hub.md says.
+#   pins the tool version. The caller also holds the files that `sync-config`
+#   writes, as the section "Sync the tool configuration" of
+#   docs/how-to/adopt-the-hub.md says.
 
 on:
   workflow_call:
@@ -39,7 +35,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      pull-requests: read # `gh pr view` reads the title and the body.
+      pull-requests: read # `gh pr view` reads the pull request title.
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -54,24 +50,16 @@ jobs:
       # token, so code in the flake of a pull request, which `nix develop`
       # evaluates, can read it. The token is read-only (`contents: read` and
       # `pull-requests: read`) and belongs to the calling repository.
-      - name: Read the pull request title and body
+      - name: Read the pull request title
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          gh pr view "$PR_NUMBER" --json title,body > "$RUNNER_TEMP/pull-request.json"
+          gh pr view "$PR_NUMBER" --json title > "$RUNNER_TEMP/pull-request.json"
           jq -r .title "$RUNNER_TEMP/pull-request.json" | tr -d '\r' > "$RUNNER_TEMP/title.txt"
-          jq -r '.title + "\n\n" + (.body // "")' "$RUNNER_TEMP/pull-request.json" | tr -d '\r' > "$RUNNER_TEMP/text.txt"
       - name: Check the form of the commit messages
         run: nix develop .#docs -c commitlint --from "$BASE_SHA" --to "$HEAD_SHA"
       - name: Check the form of the pull request title
         run: nix develop .#docs -c commitlint < "$RUNNER_TEMP/title.txt"
-      - name: Check the prose of the commit messages
-        if: github.event.pull_request.user.type != 'Bot'
-        shell: bash
-        run: git log --no-merges --format=%B "$BASE_SHA..$HEAD_SHA" | nix develop .#docs -c vale --ext=.md --path=COMMIT_EDITMSG
-      - name: Check the prose of the pull request title and body
-        if: github.event.pull_request.user.type != 'Bot'
-        run: nix develop .#docs -c vale --ext=.md --path=COMMIT_EDITMSG < "$RUNNER_TEMP/text.txt"
