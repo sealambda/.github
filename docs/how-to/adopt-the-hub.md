@@ -126,35 +126,28 @@ Some tools read only a file in the repository. The `sync-config` app copies the
 hub's version of each file into the repository.
 
 1. Run `nix run --inputs-from . hub#sync-config` in the repository root, as
-   [Run a hub app](#run-a-hub-app) explains. It writes seven files:
+   [Run a hub app](#run-a-hub-app) explains. It writes five files:
    `.commitlintrc.yaml`, `.editorconfig`, `.markdownlint-cli2.yaml`,
-   `.vale.ini`, `lefthook-commit-msg.yml`, `lychee.toml` and
-   `.vale/styles/config/vocabularies/Sealambda/accept.txt`. The app replaces a
-   file of the same name, so run `git diff` to see what changed, and commit all
-   seven. Do not edit a synced file in the repository: `config-in-sync` fails
-   when a copy differs from the hub, and `sync-config` restores the hub's copy.
-   Put a need of the repository elsewhere:
+   `lefthook-commit-msg.yml` and `lychee.toml`. The app replaces a file of the
+   same name, so run `git diff` to see what changed, and commit all five. Do not
+   edit a synced file in the repository: `config-in-sync` fails when a copy
+   differs from the hub, and `sync-config` restores the hub's copy. Put a need
+   of the repository elsewhere:
    - A rule for one folder goes in a `.editorconfig` or a
      `.markdownlint-cli2.yaml` in that folder. The tool merges it with the
      synced file at the root. `shfmt` runs with `-i 2` and ignores every
      `.editorconfig`.
-   - An accepted term goes in the `Repository` vocabulary of the next step.
    - Any other change to a synced file is a change request to the hub. Open the
      **Feature or change request**
      [issue form](https://github.com/sealambda/.github/issues/new/choose).
 
-   `config-in-sync` compares only the seven file names above. A tool prefers
+   `config-in-sync` compares only the five file names above. A tool prefers
    another configuration file when one exists, such as
    `.markdownlint-cli2.jsonc` or `.commitlintrc.json`, and the check stays
    green. A reviewer rejects a second configuration file for a tool whose
    configuration is synced.
 
-2. Create the `Repository` Vale vocabulary,
-   `.vale/styles/config/vocabularies/Repository/accept.txt`, with one term per
-   line, and run `git add` on it, as [Add the toolchain](#add-the-toolchain)
-   explains. An empty file is valid. The synced `.vale.ini` lists this
-   vocabulary, and Vale stops with an error when a listed vocabulary is missing.
-3. Reuse the hub's shell as the repository's `docs` shell. Add this attribute
+2. Reuse the hub's shell as the repository's `docs` shell. Add this attribute
    next to `default` in the set that `devShells` defines
    ([Add the toolchain](#add-the-toolchain)):
 
@@ -162,36 +155,7 @@ hub's version of each file into the repository.
    docs = hub.devShells.${pkgs.stdenv.hostPlatform.system}.docs;
    ```
 
-   Add these two rules to the repository's `.gitignore`, so that nobody commits
-   a style directory:
-
-   ```gitignore
-   .vale/styles/*
-   !.vale/styles/config/
-   ```
-
-4. Run Vale in the `docs` dev shell. Enter the shell and run Vale on a file,
-   with no flags:
-
-   ```sh
-   nix develop .#docs
-   vale <file>
-   ```
-
-   Vale comes from the hub's `vale.withStyles` package, which sets
-   `VALE_STYLES_PATH`, so Vale finds the Google and Sealambda styles in the Nix
-   store. The project `StylesPath`, `.vale/styles`, holds only the tracked
-   vocabularies. Do not run `vale sync`: the synced `.vale.ini` lists no
-   packages. Do not pass `--no-global`: that flag makes Vale ignore
-   `VALE_STYLES_PATH`, and Vale then stops with the error
-   `Style 'Google' isn't on the StylesPath`. Outside `nix develop` or direnv,
-   for example in an editor extension, Vale finds no styles and reports the same
-   error. The `default` shell has no Vale. Start the editor from the `docs`
-   shell, or write `use flake .#docs` in the `.envrc` of direnv. Vale can report
-   findings in a file that exists already.
-   [Gate the documentation](#gate-the-documentation) explains how to fix them.
-
-5. To fail CI when a copy differs from the hub, add this attribute next to
+3. To fail CI when a copy differs from the hub, add this attribute next to
    `formatting` in the set that `checks` defines through `forAllSystems`
    ([Add the toolchain](#add-the-toolchain)):
 
@@ -208,15 +172,11 @@ the hub does in `.github`.
 
 ## Gate the documentation
 
-The `docs` check lints every Markdown file with markdownlint-cli2, lychee and
-Vale. Vale also lints the comments of code files: Python, Elixir, TypeScript,
-JavaScript, CSS, shell, YAML, TOML, Dockerfile, SQL, Nix and HCL. The language
-decides which rules apply, as
-[Code comments](../reference/writing-style.md#code-comments) explains. Where the
-Nix sandbox is enabled, which it always is on Linux CI, the check reads no
-personal configuration and needs no network. Every tool reads its configuration
-from the repository, so the repository needs the files that `sync-config` writes
-and the `Repository` Vale vocabulary
+The `docs` check lints every Markdown file with markdownlint-cli2 and checks
+offline relative links and anchors with lychee. Where the Nix sandbox is
+enabled, which it always is on Linux CI, the check reads no personal
+configuration and needs no network. Every tool reads its configuration from the
+repository, so the repository needs the files that `sync-config` writes
 ([Sync the tool configuration](#sync-the-tool-configuration)).
 
 1. Add the check to the set that `checks` defines through `forAllSystems` in the
@@ -229,21 +189,8 @@ and the `Repository` Vale vocabulary
 
 2. Run `nix build .#checks.<system>.docs -L --no-link`, with your system for
    `<system>`, such as `aarch64-darwin`. The flag `--no-link` leaves no `result`
-   link in the repository. The output lists each finding of level error, as
-   [Write the current state](#write-the-current-state) explains. Fix each
-   finding:
-   - Replace each contraction with its full form.
-   - Split each sentence of more than 25 words.
-   - Write each future-tense sentence in the present tense.
-   - Delete each filler word.
-   - Change each page that `Sealambda.CurrentState` flags to state what is true
-     now. Move a plan or an open question into an issue.
-   - Fix each misspelling that `Vale.Spelling` reports. Add a valid term, such
-     as a product name, to
-     `.vale/styles/config/vocabularies/Repository/accept.txt`. The entries are
-     regular expressions, as
-     [Writing style](../reference/writing-style.md#rules) explains.
-   - Fix each link that the anchor check reports.
+   link in the repository. Fix each Markdown lint finding and each broken link
+   or anchor that lychee reports.
 3. Remove the repository's own Prettier setup for Markdown. The hub's `*.md`
    override wins: treefmt passes `--config`, so Prettier ignores a `.prettierrc`
    of the repository. Run `nix fmt` once and commit the result.
@@ -252,46 +199,31 @@ and the `Repository` Vale vocabulary
 
 The check builds its tools from the hub's own nixpkgs, whatever nixpkgs the
 repository follows. Every repository at the same hub revision then runs the same
-version of each tool and of each Vale style. An override of the hub's `nixpkgs`
-input changes that. The command `nix flake update hub` updates them. The
-repository needs no `nixpkgs.follows = "hub/nixpkgs"` for this check, and no hub
-package set that it passes by hand.
-
-For an interactive run or an editor, use the `docs` dev shell. A personal global
-Vale configuration can change the result there. The check is the reference
-result.
+version of each tool. An override of the hub's `nixpkgs` input changes that. The
+command `nix flake update hub` updates them. The repository needs no
+`nixpkgs.follows = "hub/nixpkgs"` for this check, and no hub package set that it
+passes by hand.
 
 ### Write the current state
 
-The Vale style `Sealambda` keeps a page in the present tense.
-[Writing style](../reference/writing-style.md) lists its rules, the level of
-each rule and the words that it flags. The check fails on a finding of level
-error.
-
-The synced `.vale.ini` turns `Sealambda.CurrentState` and `Google.Will` off for
-`docs/decisions/` and `docs/specs/`. A word that `Sealambda.CurrentState` lists
-can be true in one passage. Turn the rule off for that passage with a Vale
-comment, as the reference shows.
-
-The synced `lychee.toml` also checks the anchors of local links. A link such as
-`page.md#heading`, or `#heading` in the same file, fails when the page has no
-such heading.
+Follow [Writing style](../reference/writing-style.md) to keep documentation
+focused on the current state of the system. The synced `lychee.toml` also checks
+the anchors of local links. A link such as `page.md#heading`, or `#heading` in
+the same file, fails when the page has no such heading.
 
 ## Gate the commit messages
 
-The hub checks the commit messages and the pull request text of its own
-repository with commitlint and Vale.
+The hub checks the commit messages and pull request title of its own repository
+with commitlint.
 [Writing style](../reference/writing-style.md#commit-messages-and-pull-requests)
 defines the rules. A consumer adds the same checks:
 
 1. The files of the checks are already in the repository:
    [Sync the tool configuration](#sync-the-tool-configuration) wrote
-   `.commitlintrc.yaml`, the commit section of `.vale.ini` and the hook
-   definition `lefthook-commit-msg.yml`.
+   `.commitlintrc.yaml` and the hook definition `lefthook-commit-msg.yml`.
 2. The `inputsFrom` of a hub shell brings commitlint and lefthook into the
-   development shell. The hook runs its commands in the `docs` shell, which has
-   Vale and which [Sync the tool configuration](#sync-the-tool-configuration)
-   added.
+   development shell. The hook runs commitlint in the `docs` shell that
+   [Sync the tool configuration](#sync-the-tool-configuration) added.
 3. Add the `extends` key to the repository's `lefthook.yml`, and create the file
    when the repository has none:
 

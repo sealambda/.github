@@ -63,20 +63,9 @@
 
       treefmtFor = eachSystem (pkgs: mkTreefmt pkgs [ ]);
 
-      # The Sealambda Vale style as a package with the layout of the styles in
-      # nixpkgs: `share/vale/styles/Sealambda`. `vale.withStyles` links it next
-      # to the styles of nixpkgs. The source is `vale/Sealambda`, because
-      # `.gitignore` hides the style directories under `.vale/styles`.
-      mkValeStyleSealambda =
-        pkgs:
-        pkgs.runCommand "vale-style-sealambda" { } ''
-          install -D -m 644 -t "$out/share/vale/styles/Sealambda" ${./vale/Sealambda}/*.yml
-        '';
-
       /**
-        Builds the documentation tools from one package set: the three tools of
-        the `docs` dev shell and of `mkDocsCheck`. The Vale of these tools has
-        the style Google from nixpkgs and the hub's own style Sealambda.
+        Builds the documentation tools from one package set: the two tools of
+        the `docs` dev shell and of `mkDocsCheck`.
 
         # Inputs
 
@@ -90,29 +79,10 @@
         mkDocsTools :: AttrSet -> [Derivation]
         ```
       */
-      mkDocsTools =
-        pkgs:
-        let
-          # Vale and the styles that `BasedOnStyles` in `config/vale.ini` names:
-          # keep both lists the same. A style that `BasedOnStyles` names and
-          # `withStyles` lacks fails loudly, because Vale reports that the style
-          # is not on StylesPath. A style only in `withStyles` is never applied.
-          # The styles of nixpkgs are pinned by `flake.lock`, the style Sealambda
-          # is in this repository, and no run downloads a style. `withStyles`
-          # sets `VALE_STYLES_PATH` to its `share/vale/styles`, and Vale finds
-          # the styles there. The project `StylesPath` holds only the
-          # vocabularies. Vale ignores that variable when it runs with
-          # `--no-global`.
-          valeWithStyles = pkgs.vale.withStyles (styles: [
-            styles.google
-            (mkValeStyleSealambda pkgs)
-          ]);
-        in
-        [
-          pkgs.lychee
-          pkgs.markdownlint-cli2
-          valeWithStyles
-        ];
+      mkDocsTools = pkgs: [
+        pkgs.lychee
+        pkgs.markdownlint-cli2
+      ];
 
       # Tool configuration that a tool reads only from a file in the
       # repository. Each name is the path in the consumer; each value is the
@@ -122,8 +92,6 @@
         ".commitlintrc.yaml" = ./config/commitlintrc.yaml;
         ".editorconfig" = ./config/editorconfig;
         ".markdownlint-cli2.yaml" = ./config/markdownlint-cli2.yaml;
-        ".vale.ini" = ./config/vale.ini;
-        ".vale/styles/config/vocabularies/Sealambda/accept.txt" = ./config/vale-vocabulary.txt;
         "lefthook-commit-msg.yml" = ./config/lefthook-commit-msg.yml;
         "lychee.toml" = ./config/lychee.toml;
       };
@@ -188,26 +156,25 @@
 
       /**
         Builds a check that lints the Markdown files of a source tree with
-        markdownlint-cli2, lychee and Vale. It runs all three tools and fails at
-        the end when any of them reports a problem, so one run shows every
-        finding. The tools come from the hub's own nixpkgs, whatever nixpkgs the
-        calling flake uses: the function takes only the system from `pkgs`.
-        Every consumer then runs one version of each tool and of each Vale
-        style, so the same page gets the same result in every repository, and a
-        consumer needs no `nixpkgs.follows = "hub/nixpkgs"` for this check. A
-        bump of the hub in `flake.lock` updates the tools. Where the Nix sandbox
-        is enabled, which it always is on Linux CI, the check reads each tool's
-        configuration from `src` and no personal configuration of the user, and
-        it needs no network: lychee runs offline, the Vale styles are in the Nix
-        store, and the trust store that lychee loads at startup comes from Nix
-        too. The same command runs locally and in CI: `nix flake check`, or
-        `nix build .#checks.<system>.docs -L`. A local re-run on an unchanged
-        `src` reuses the result by the hash of `src`.
+        markdownlint-cli2 and lychee. It runs both tools and fails at the end
+        when either reports a problem, so one run shows every finding. The tools
+        come from the hub's own nixpkgs, whatever nixpkgs the calling flake
+        uses: the function takes only the system from `pkgs`. Every consumer
+        then runs one version of each tool, so the same page gets the same
+        result in every repository, and a consumer needs no
+        `nixpkgs.follows = "hub/nixpkgs"` for this check. A bump of the hub in
+        `flake.lock` updates the tools. Where the Nix sandbox is enabled, which
+        it always is on Linux CI, the check reads each tool's configuration from
+        `src` and no personal configuration of the user, and it needs no
+        network: lychee runs offline, and the trust store that lychee loads at
+        startup comes from Nix too. The same command runs locally and in CI:
+        `nix flake check`, or `nix build .#checks.<system>.docs -L`. A local
+        re-run on an unchanged `src` reuses the result by the hash of `src`.
 
         Pass the whole `self` of the calling flake, not a set of Markdown
         files, because lychee also checks links to files that are not
         Markdown. The calling repository needs the files that `sync-config`
-        writes, and the `Repository` Vale vocabulary.
+        writes.
 
         # Inputs
 
@@ -240,7 +207,6 @@
             status=0
             markdownlint-cli2 "**/*.md" || status=1
             lychee --no-progress "**/*.md" || status=1
-            vale --minAlertLevel=error . || status=1
             touch "$out"
             exit "$status"
           '';
@@ -275,9 +241,8 @@
       devShells = eachSystem (pkgs: rec {
         # Included in every other shell: git, the workflow and secret linters,
         # and commitlint and lefthook for the commit-msg hook
-        # (`lefthook-commit-msg.yml`, which `lefthook.yml` extends). The hook
-        # runs in the `docs` shell, which adds Vale. commitlint resolves
-        # `@commitlint/config-conventional` without a `node_modules`.
+        # (`lefthook-commit-msg.yml`, which `lefthook.yml` extends). commitlint
+        # resolves `@commitlint/config-conventional` without a `node_modules`.
         base = pkgs.mkShell {
           packages = with pkgs; [
             actionlint

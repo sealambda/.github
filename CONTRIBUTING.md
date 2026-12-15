@@ -35,7 +35,7 @@ Assisted-by: <tool> (<model>)
   add an AI as `Co-authored-by`. Do not add `Signed-off-by`.
 - Write the message in the prose of
   [Writing style](https://github.com/sealambda/.github/blob/main/docs/reference/writing-style.md#commit-messages-and-pull-requests):
-  commitlint and Vale check it in the `commit-msg` hook and on the pull request.
+  commitlint checks its form in the `commit-msg` hook and on the pull request.
 - Never use `--no-verify`. If a hook refuses a commit, fix the cause.
 - Each commit passes the repository's checks.
 
@@ -81,11 +81,9 @@ use one term for one concept.
   explanation pages and its decisions into decision records. The same pull
   request opens issues for what remains and deletes the spec. Code cites the
   current pages, never a spec.
-- The Vale rule `Sealambda.CurrentState` fails the `docs` check. The rule
-  `Sealambda.History` shows only in an editor that runs Vale, because the check
-  runs Vale with `--minAlertLevel=error`.
+- Follow
   [Writing style](https://github.com/sealambda/.github/blob/main/docs/reference/writing-style.md)
-  defines both.
+  for current-state prose, Markdown structure, and offline link checks.
 
 ### Decision records
 

@@ -45,7 +45,7 @@ jobs:
     uses: ./.github/workflows/change-text.yml # zizmor: ignore[self-repository]
     permissions:
       contents: read
-      pull-requests: read # The called workflow reads the title and the body.
+      pull-requests: read # The called workflow reads the title.
 
   # The one required status check. It fails unless every job it needs
   # succeeded, so a skipped or cancelled job cannot pass by omission. Only
